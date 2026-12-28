@@ -1,0 +1,38 @@
+{
+  "args": {
+    "config": "crops_r18",
+    "detections": "mnv3_512",
+    "epochs": 12,
+    "batch": 32,
+    "lr": 0.0003,
+    "seed": 0
+  },
+  "top3_mean": {
+    "auc": 0.758,
+    "auc_95ci": [
+      0.679,
+      0.83
+    ],
+    "auc_per_fold": [
+      0.792,
+      0.681,
+      0.724,
+      0.716,
+      0.849
+    ],
+    "auc_main_source_only": 0.686,
+    "ap_healthy": 0.452,
+    "balanced_accuracy": 0.689,
+    "accuracy": 0.603,
+    "sensitivity_unhealthy": 0.541,
+    "specificity_healthy": 0.837,
+    "confusion": {
+      "unhealthy_caught": 99,
+      "unhealthy_missed": 84,
+      "healthy_correct": 41,
+      "healthy_flagged": 8
+    },
+    "deploy_threshold": 0.791425218184789
+  },
+  "crop_auc_on_annotated_boxes": 0.928
+}

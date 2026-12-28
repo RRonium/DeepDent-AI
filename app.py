@@ -428,6 +428,9 @@ def show_result(predictor, image: Image.Image) -> None:
     elif findings and not result.is_unhealthy:
         st.caption("The marked areas did not push the scan over the threshold, "
                    "but show them to your dentist.")
+    if not result.is_unhealthy:
+        st.warning("This model often misses cavities: in testing it caught only about 1 in 4 scans "
+                   "where cavities were the only problem. This result does not rule them out.")
     st.markdown(NOTICE, unsafe_allow_html=True)
 
 

@@ -1,38 +1,15 @@
-DEEPDENT: CONTRIBUTOR SETUP & TESTING GUIDE
-===========================================
+DEEPDENT: SETUP & TESTING GUIDE
+===============================
 
-PHASE 1: ENVIRONMENT SETUP
---------------------------
-1. Clone the repository:
-   git clone https://github.com/RRonium/DeepDent.git
-   cd DeepDent
+1. Install:            pip install -r requirements.txt
+2. Get the weights:    the larger detector's files are not in the repo (too big).
+                       Copy them into experiments/detector/folds/r50_448/
+                       or re-train using the commands in README.md.
+3. Run the web app:    streamlit run app.py   (usually http://localhost:8501)
+4. Upload a panoramic dental X-ray (JPG/PNG) and read the result.
+5. Run the tests:      python -m pytest
 
-2. Install required libraries:
-   pip install -r requirements.txt
+Kaggle access is only needed to download the dataset again: put KAGGLE_USERNAME
+and KAGGLE_KEY in a file called .env in this folder. Never commit that file.
 
-PHASE 2: AUTHENTICATION (FOR TRAINING ONLY)
--------------------------------------------
-If you intend to re-train the model or download the dataset:
-1. Go to Kaggle -> Settings -> Create New API Token.
-2. Download 'kaggle.json'.
-3. Place 'kaggle.json' in your user folder (~/.kaggle/ on Mac/Linux or C:\Users\<User>\.kaggle\ on Windows).
-
-PHASE 3: RUNNING THE MODEL (TESTING)
-------------------------------------
-Since the trained model (deepdent_model.h5) is already in the repo, 
-you do not need to run the Jupyter Notebook unless you want to re-train.
-
-To test the model via the Web UI:
-1. Run the Streamlit app:
-   streamlit run app.py
-
-2. Open the URL provided in your terminal (usually http://localhost:8501).
-3. Upload a dental OPG X-ray (JPG/PNG/JPEG).
-4. View the AI prediction and confidence score.
-
-PHASE 4: PROJECT STRUCTURE REFERENCE
-------------------------------------
-- DeepDent_Train.ipynb : The core AI training logic and data pipeline.
-- app.py               : The Streamlit frontend for user interaction.
-- deepdent_model.h5    : The saved Neural Network weights.
-- requirements.txt     : List of all Python dependencies.
+This is a screening aid, not a diagnosis.

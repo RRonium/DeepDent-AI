@@ -1,0 +1,34 @@
+{
+  "members": [
+    "mnv3_512 max",
+    "r50_448 max"
+  ],
+  "rule": "unweighted mean, no extra training",
+  "mean": {
+    "auc": 0.835,
+    "auc_95ci": [
+      0.775,
+      0.89
+    ],
+    "auc_per_fold": [
+      0.747,
+      0.776,
+      0.773,
+      0.951,
+      0.927
+    ],
+    "auc_main_source_only": 0.816,
+    "ap_healthy": 0.531,
+    "balanced_accuracy": 0.731,
+    "accuracy": 0.681,
+    "sensitivity_unhealthy": 0.645,
+    "specificity_healthy": 0.816,
+    "confusion": {
+      "unhealthy_caught": 118,
+      "unhealthy_missed": 65,
+      "healthy_correct": 40,
+      "healthy_flagged": 9
+    },
+    "deploy_threshold": 0.49817500822246075
+  }
+}
