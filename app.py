@@ -1,10 +1,12 @@
 """DeepDent AI: Streamlit screening aid for panoramic dental X-rays (OPGs)."""
 import html
+import logging
 
 import numpy as np
 import streamlit as st
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+MAX_PIXELS = 50_000_000   # stops small files that unpack into huge images
 MIN_WIDTH, MIN_HEIGHT = 200, 100        # smaller than this is rejected
 LOW_RES_WIDTH, LOW_RES_HEIGHT = 480, 240  # smaller than this is warned about
 # The training scans span roughly 1.3 to 2.6.
@@ -247,7 +249,9 @@ def load_image(file) -> tuple[Image.Image, list[str]]:
     Raises ValueError with a readable message if the file cannot be used.
     """
     try:
-        img = Image.open(file)
+        img = Image.open(file, formats=("PNG", "JPEG"))
+        if img.width * img.height > MAX_PIXELS:
+            raise ValueError("too many pixels")
         img.load()  # decode now so truncated files fail here
         img = ImageOps.exif_transpose(img)
         warnings = []
@@ -273,7 +277,7 @@ def load_image(file) -> tuple[Image.Image, list[str]]:
     except Exception as exc:
         raise ValueError(
             "Could not read this file as an image. It may be corrupt or not really "
-            "a PNG or JPEG."
+            "a PNG or JPEG, or it is too large."
         ) from exc
 
     w, h = gray.size
@@ -409,7 +413,7 @@ def show_result(predictor, image: Image.Image) -> None:
     except Exception as exc:
         st.image(image, caption="Uploaded X-ray", width="stretch")
         st.error("❌ The model could not process this image.")
-        st.exception(exc)
+        logging.getLogger(__name__).error("App error", exc_info=exc)
         return
 
     findings = sorted(result.findings, key=lambda f: f.score, reverse=True)
@@ -448,7 +452,7 @@ def main() -> None:
         st.stop()
     except Exception as exc:
         st.error("The model could not be loaded.")
-        st.exception(exc)
+        logging.getLogger(__name__).error("App error", exc_info=exc)
         st.stop()
 
     st.markdown(stats_html(predictor.metrics) + '<hr class="custom-divider">',

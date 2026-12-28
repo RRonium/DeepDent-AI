@@ -177,12 +177,20 @@ It rejects damaged or tiny files, and warns if a picture does not look like a pa
 | `deepdent/predict.py` | Combines the final models to score a new scan |
 | `DeepDent_Train.ipynb` | Walkthrough of the data and results |
 | `experiments/` | Saved models, scores and results |
-| `tests/` | 29 automated tests |
+| `tests/` | 31 automated tests |
 | `raw_data/` | The dataset |
 
 `deepdent_model.h5` and `binary_dataset/` belong to the original version and are no longer used.
 
 **Built with:** Python, PyTorch and torchvision (models), scikit-learn (evaluation), Streamlit (app), Git LFS (large files).
+
+### Security and privacy
+
+- **Uploads:** only real PNG and JPEG files up to 20 MB are accepted, and images over 50 million pixels are refused, so a small file cannot unpack into a huge one.
+- **Access:** the app opens only on the computer running it (`.streamlit/config.toml`). It has no login, so add one before putting it online.
+- **Errors:** technical details go to the terminal and not to the web page.
+- **Secrets:** the Kaggle key is read from `.env`, which git ignores.
+- **Scans:** a few images in the public dataset have dates or reference numbers printed on them. We saw no patient names, but did not read every scan at full size.
 
 ## 9. Limitations
 

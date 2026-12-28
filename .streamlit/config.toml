@@ -1,0 +1,10 @@
+[server]
+# Only this computer can open the app. Remove to share it on a network.
+address = "localhost"
+maxUploadSize = 20
+
+[browser]
+gatherUsageStats = false
+
+[client]
+showErrorDetails = "none"
