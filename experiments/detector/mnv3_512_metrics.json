@@ -1,0 +1,111 @@
+{
+  "args": {
+    "config": "mnv3_512",
+    "arch": "mnv3",
+    "height": 512,
+    "width": 1024,
+    "epochs": 16,
+    "batch": 4,
+    "lr": 0.0002,
+    "seed": 0,
+    "smoke": 0
+  },
+  "noisy_or": {
+    "auc": 0.78,
+    "auc_95ci": [
+      0.703,
+      0.848
+    ],
+    "auc_per_fold": [
+      0.706,
+      0.7,
+      0.749,
+      0.91,
+      0.819
+    ],
+    "auc_main_source_only": 0.717,
+    "ap_healthy": 0.453,
+    "balanced_accuracy": 0.707,
+    "accuracy": 0.75,
+    "sensitivity_unhealthy": 0.781,
+    "specificity_healthy": 0.633,
+    "confusion": {
+      "unhealthy_caught": 143,
+      "unhealthy_missed": 40,
+      "healthy_correct": 31,
+      "healthy_flagged": 18
+    },
+    "deploy_threshold": 0.669666200876236
+  },
+  "max": {
+    "auc": 0.788,
+    "auc_95ci": [
+      0.713,
+      0.853
+    ],
+    "auc_per_fold": [
+      0.7,
+      0.692,
+      0.734,
+      0.917,
+      0.846
+    ],
+    "auc_main_source_only": 0.744,
+    "ap_healthy": 0.46,
+    "balanced_accuracy": 0.687,
+    "accuracy": 0.741,
+    "sensitivity_unhealthy": 0.781,
+    "specificity_healthy": 0.592,
+    "confusion": {
+      "unhealthy_caught": 143,
+      "unhealthy_missed": 40,
+      "healthy_correct": 29,
+      "healthy_flagged": 20
+    },
+    "deploy_threshold": 0.41955000162124634
+  },
+  "detection_iou50": {
+    "Caries": {
+      "n": 198,
+      "ap50": 0.09,
+      "recall@0.3": 0.192,
+      "precision@0.3": 0.157
+    },
+    "Infection": {
+      "n": 37,
+      "ap50": 0.0,
+      "recall@0.3": 0.0,
+      "precision@0.3": 0.0
+    },
+    "Impacted tooth": {
+      "n": 198,
+      "ap50": 0.86,
+      "recall@0.3": 0.833,
+      "precision@0.3": 0.838
+    },
+    "Fractured tooth": {
+      "n": 14,
+      "ap50": 0.004,
+      "recall@0.3": 0.0,
+      "precision@0.3": null
+    },
+    "Broken-down crown/root": {
+      "n": 103,
+      "ap50": 0.327,
+      "recall@0.3": 0.291,
+      "precision@0.3": 0.5
+    },
+    "Healthy tooth": {
+      "n": 654,
+      "ap50": 0.19,
+      "recall@0.3": 0.335,
+      "precision@0.3": 0.231
+    },
+    "any pathology": {
+      "n": 550,
+      "ap50": 0.461,
+      "recall@0.3": 0.444,
+      "precision@0.3": 0.477
+    }
+  }
+}
