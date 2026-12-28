@@ -19,6 +19,7 @@ The dataset has 232 usable scans: 49 healthy and 183 unhealthy. We used 5-fold c
 | Plain CNN, lower learning rate | 0.69 (0.58-0.78) | 89% | 43% |
 | Lesion-aware CNN | 0.78 (0.70-0.86) | 67% | 73% |
 | Lesion-aware CNN, heatmap score only | 0.78 (0.71-0.84) | 62% | 76% |
+| Lesion-aware CNN, lower learning rate | 0.71 (0.61-0.79) | 84% | 51% |
 | Tooth crops (ResNet-18) | 0.76 (0.68-0.83) | 54% | 84% |
 | Small tooth detector (MobileNetV3) | 0.79 (0.71-0.85) | 78% | 59% |
 | Large tooth detector (ResNet-50) | 0.84 (0.78-0.89) | 64% | 88% |
@@ -47,7 +48,7 @@ What the final model catches depends on the problem:
 
 **3. Made the test fair.** Some patients appear more than once, so their scans always stay in the same fold. Rotated copies of scans are not used.
 
-**4. Trained and compared the models above.** Showing the CNN where the problems are raised its AUC from 0.67 to 0.78. The final model averages two scores:
+**4. Trained and compared the models above.** The tooth detector is the strongest single model. We could not show that teaching the CNN where the problems are helps: the plain CNN failed to train properly in two folds, and in a rerun where both versions trained, the gain was only 0.02 AUC, which could be chance. The final model averages two scores:
 - **Tooth detector:** Faster R-CNN (ResNet-50 FPN), which finds problem teeth.
 - **Lesion-aware CNN:** EfficientNet-B0, which judges the whole scan.
 
@@ -57,7 +58,8 @@ What the final model catches depends on the problem:
 
 - It misses most scans where cavities are the only problem. A "no problems" result does not rule them out.
 - There are only 49 healthy scans, and two duplicated patients have contradictory labels.
-- We picked the final combination after comparing several, so 0.86 is probably slightly optimistic.
+- We picked the final combination after comparing several, so 0.86 is probably slightly optimistic. Its lead over the detector alone (0.02 AUC) could be chance.
+- On a separate batch of 28 scans (numbered above 230, mostly healthy), it did no better than guessing: AUC 0.53. That is a small sample, but a warning that it may not work on other X-ray machines.
 - It has not been tested on scans from other clinics. The app averages all five fold models, and no unseen scans were left to test that average on.
 
 ## How to run it
