@@ -1,0 +1,27 @@
+{
+  "auc": 0.777,
+  "auc_95ci": [
+    0.71,
+    0.839
+  ],
+  "auc_per_fold": [
+    0.667,
+    0.843,
+    0.703,
+    0.873,
+    0.841
+  ],
+  "auc_main_source_only": 0.726,
+  "ap_healthy": 0.46,
+  "balanced_accuracy": 0.689,
+  "accuracy": 0.651,
+  "sensitivity_unhealthy": 0.623,
+  "specificity_healthy": 0.755,
+  "confusion": {
+    "unhealthy_caught": 114,
+    "unhealthy_missed": 69,
+    "healthy_correct": 37,
+    "healthy_flagged": 12
+  },
+  "deploy_threshold": 0.8650219738483429
+}

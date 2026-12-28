@@ -36,15 +36,16 @@ PATHOLOGY = [0, 1, 2, 3, 4, ANY]
 # Nodes at stride 8, 16 and 32, plus the map used for global pooling.
 BACKBONES = {
     "efficientnet_b0": dict(c3="features.3", c4="features.5", c5="features.7", top="features.8"),
-    "resnet50": dict(c3="layer2", c4="layer3", c5="layer4"),
     "convnext_tiny": dict(c3="features.3", c4="features.5", c5="features.7"),
 }
 CONFIGS = {
     "plain": dict(head="plain"),
     "lesion": dict(head="lesion"),
     "lesion_mil": dict(head="mil"),
-    "lesion_convnext": dict(head="lesion", backbone="convnext_tiny", lr=1e-4),
-    "lesion_hires": dict(head="lesion", height=512, batch=6),
+    # At 3e-4 two "plain" folds collapsed to a constant output (training loss
+    # stuck at chance), so the with/without-boxes comparison is repeated at 1e-4.
+    "plain_lowlr": dict(head="plain", lr=1e-4),
+    "lesion_lowlr": dict(head="lesion", lr=1e-4),
 }
 DEFAULTS = dict(backbone="efficientnet_b0", height=384, batch=8, epochs=13, lr=3e-4)
 

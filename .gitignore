@@ -6,3 +6,6 @@ __pycache__/
 kaggle.json
 .env
 *.log
+
+# Model weights over 50 MB (about 79 MB per fold)
+experiments/detector/folds/r50_448/*.pt

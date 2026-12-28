@@ -35,6 +35,7 @@ The project follows a structured Machine Learning Lifecycle (MLLC):
 - `app.py`: Streamlit application file for the web interface.
 - `deepdent_model.h5`: The serialized weights of the trained model.
 - `requirements.txt`: List of dependencies for environment reproduction.
+- **Not in the repo:** the larger detector's weights (`experiments/detector/folds/r50_448/*.pt`, about 79 MB each) are listed in `.gitignore` because of their size; re-create them with `python -m deepdent.train_detector`.
 - `CONTRIBUTOR_GUIDE.txt`: Step-by-step instructions for setup and testing.
 
 ---
