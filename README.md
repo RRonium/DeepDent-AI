@@ -2,7 +2,7 @@
 
 DeepDent looks at a panoramic dental X-ray (an OPG) and tells you whether the teeth look healthy or show signs of a problem: cavities, infection, or impacted, fractured or broken-down teeth. You upload a scan in a small web app; it gives a verdict and marks the impacted and broken-down teeth it finds.
 
-It is a student project and a screening aid, **not a medical diagnosis**.
+It is a student project and a screening aid, **not a medical diagnosis**. The full write-up is in [REPORT.md](REPORT.md).
 
 ![Example scan with three marked teeth](docs/example.png)
 
@@ -64,17 +64,21 @@ What the final model catches depends on the problem:
 
 ## How to run it
 
-You need Python 3 and [Git LFS](https://git-lfs.com), which downloads the model weights (about 415 MB).
+You need Python 3 (tested with 3.13) and [Git LFS](https://git-lfs.com), which downloads the model weights (about 415 MB).
 
 ```bash
 git lfs install
 git clone https://github.com/RRonium/DeepDent-AI.git
 cd DeepDent-AI
+
+python3 -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+
 streamlit run app.py
 ```
 
-Open http://localhost:8501 and upload a panoramic X-ray (JPG or PNG). If the app says weights are missing, run `git lfs pull`.
+Open http://localhost:8501 and upload a panoramic X-ray (JPG or PNG). There are samples in `raw_data/Dental OPG XRAY Dataset/Original_Data/`. If the app says weights are missing, run `git lfs pull`.
 
 Other commands:
 
