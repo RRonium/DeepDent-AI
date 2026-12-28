@@ -25,16 +25,18 @@ from .data import CLASS_NAMES, HEALTHY_CLASS, N_FOLDS, ROOT, load_gray, load_sca
 from .evaluate import evaluate
 
 OUT = ROOT / "experiments" / "detector"
-ARCHS = {"mnv3": D.fasterrcnn_mobilenet_v3_large_fpn, "r50": D.fasterrcnn_resnet50_fpn_v2}
+ARCHS = {"mnv3": D.fasterrcnn_mobilenet_v3_large_fpn,
+         "r50": D.fasterrcnn_resnet50_fpn,
+         "r50v2": D.fasterrcnn_resnet50_fpn_v2}
 
 
-def build_model(arch, size, pretrained=True):
+def build_model(arch, size, pretrained=True, trainable=None):
     """Detector with 7 outputs: background 0, then class_id + 1."""
     kw = dict(min_size=size[0], max_size=size[1], box_score_thresh=0.01,
               box_detections_per_img=60, box_batch_size_per_image=128,
               rpn_post_nms_top_n_train=500, rpn_post_nms_top_n_test=300)
     if pretrained:
-        model = ARCHS[arch](weights="DEFAULT", **kw)
+        model = ARCHS[arch](weights="DEFAULT", trainable_backbone_layers=trainable, **kw)
     else:
         model = ARCHS[arch](weights=None, weights_backbone=None, **kw)
     head = model.roi_heads.box_predictor.cls_score.in_features
@@ -106,7 +108,7 @@ def train_fold(fold, scans, images, args, device):
     torch.manual_seed(args.seed + fold)
     rng = np.random.default_rng(args.seed + fold)
     size = (args.height, args.width)
-    model = build_model(args.arch, size).to(device)
+    model = build_model(args.arch, size, trainable=args.trainable).to(device)
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=1e-3)
     train = [s for s in scans if s.fold != fold]
@@ -203,6 +205,7 @@ def main():
     ap.add_argument("--batch", type=int, default=2)
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--trainable", type=int, help="backbone stages to train (default: torchvision's)")
     ap.add_argument("--smoke", type=int, default=0, help="time this many steps, then stop")
     args = ap.parse_args()
     device = "mps" if torch.backends.mps.is_available() else "cpu"
