@@ -1,17 +1,18 @@
-import streamlit as st
+"""DeepDent AI: Streamlit screening aid for panoramic dental X-rays (OPGs)."""
+import html
+
 import numpy as np
-from PIL import Image
-import tensorflow as tf
+import streamlit as st
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-# ── PAGE CONFIG ────────────────────────────────────────────────────────────────
-st.set_page_config(
-    page_title="DeepDent AI",
-    page_icon="🦷",
-    layout="centered",
-)
+MIN_WIDTH, MIN_HEIGHT = 200, 100        # smaller than this is rejected
+LOW_RES_WIDTH, LOW_RES_HEIGHT = 480, 240  # smaller than this is warned about
+# The training scans span roughly 1.3 to 2.6.
+MIN_ASPECT, MAX_ASPECT = 1.3, 3.2
+COLOUR_LIMIT = 8.0                      # mean difference between RGB channels
+PALETTE = ["#f87171", "#fbbf24", "#60a5fa", "#a78bfa", "#34d399", "#f472b6"]
 
-# ── CUSTOM CSS ─────────────────────────────────────────────────────────────────
-st.markdown("""
+CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap');
 
@@ -86,6 +87,7 @@ html, body, [class*="css"] {
 .stat-row {
     display: flex;
     justify-content: center;
+    flex-wrap: wrap;
     gap: 2rem;
     margin: 2rem 0;
 }
@@ -132,11 +134,11 @@ html, body, [class*="css"] {
     align-items: flex-start;
     gap: 1rem;
 }
-.result-card.decay {
+.result-card.flagged {
     background: rgba(239,68,68,0.08);
     border-color: rgba(239,68,68,0.3);
 }
-.result-card.healthy {
+.result-card.clear {
     background: rgba(16,185,129,0.08);
     border-color: rgba(16,185,129,0.3);
 }
@@ -146,8 +148,8 @@ html, body, [class*="css"] {
     font-size: 1.4rem;
     margin: 0 0 0.3rem;
 }
-.decay  .result-title { color: #f87171; }
-.healthy .result-title { color: #34d399; }
+.flagged .result-title { color: #f87171; }
+.clear .result-title { color: #34d399; }
 .result-desc {
     color: #94a3b8;
     font-size: 0.88rem;
@@ -155,29 +157,52 @@ html, body, [class*="css"] {
     margin: 0;
 }
 
-/* Confidence */
-.conf-label {
+/* Score */
+.score-label {
     font-size: 0.78rem;
     color: #64748b;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     margin-bottom: 0.4rem;
 }
-.conf-value {
+.score-value {
     font-family: 'DM Serif Display', serif;
     font-size: 2.4rem;
     color: #f1f3f9;
     margin-bottom: 0.6rem;
 }
 
-/* Progress bar */
-[data-testid="stProgress"] > div > div {
-    border-radius: 100px !important;
-    background: rgba(30,41,59,0.8) !important;
+/* Score bar with decision threshold */
+.score-track {
+    position: relative;
+    height: 10px;
+    border-radius: 100px;
+    background: rgba(30,41,59,0.8);
+    margin: 0.2rem 0 0.5rem;
 }
-[data-testid="stProgress"] > div > div > div {
-    border-radius: 100px !important;
+.score-fill { height: 100%; border-radius: 100px; }
+.score-mark {
+    position: absolute;
+    top: -4px;
+    width: 2px;
+    height: 18px;
+    background: #f1f3f9;
 }
+.score-note { color: #8b95b0; font-size: 0.82rem; line-height: 1.5; }
+
+/* Findings legend */
+.legend { list-style: none; padding: 0; margin: 0.4rem 0 0; }
+.legend li {
+    color: #cbd5e1;
+    font-size: 0.88rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.25rem 0;
+}
+.legend .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.legend .muted { color: #64748b; }
+.stat-note { text-align: center; color: #475569; font-size: 0.75rem; margin-top: -1.2rem; }
 
 /* Disclaimer pills */
 .disclaimer {
@@ -206,153 +231,247 @@ html, body, [class*="css"] {
 }
 .footer span { color: #475569; }
 </style>
-""", unsafe_allow_html=True)
+"""
 
-
-# ── LOAD MODEL ─────────────────────────────────────────────────────────────────
-@st.cache_resource
-def load_model():
-    """Load the trained .h5 model once into RAM and cache it."""
-    return tf.keras.models.load_model("deepdent_model.h5")
-
-model = load_model()
-
-
-# ── PREPROCESS ─────────────────────────────────────────────────────────────────
-def preprocess_image(pil_image: Image.Image) -> np.ndarray:
-    """
-    Convert to RGB → resize to 224×224 → normalize to [0,1] → add batch dim.
-    Must match the exact pipeline used during training.
-    """
-    img = pil_image.convert("RGB")
-    img = img.resize((224, 224))
-    arr = np.array(img) / 255.0
-    return np.expand_dims(arr, axis=0)
-
-
-# ── HERO SECTION ───────────────────────────────────────────────────────────────
-st.markdown("""
-<div class="hero">
-    <div class="hero-badge">🦷 AI-Powered Diagnostics</div>
-    <h1 class="hero-title">Deep<span>Dent</span> AI</h1>
-    <p class="hero-sub">
-        Upload a dental OPG X-ray and let the model screen
-        for signs of tooth decay in seconds.
-    </p>
-</div>
-
-<div class="stat-row">
-    <div class="stat-item">
-        <div class="stat-number">100%</div>
-        <div class="stat-label">Val Accuracy</div>
-    </div>
-    <div class="stat-item">
-        <div class="stat-number">MNV2</div>
-        <div class="stat-label">Architecture</div>
-    </div>
-    <div class="stat-item">
-        <div class="stat-number">224px</div>
-        <div class="stat-label">Input Size</div>
-    </div>
-    <div class="stat-item">
-        <div class="stat-number">14 MB</div>
-        <div class="stat-label">Model Size</div>
-    </div>
-</div>
-
-<hr class="custom-divider">
-""", unsafe_allow_html=True)
-
-
-# ── FILE UPLOADER ──────────────────────────────────────────────────────────────
-uploaded_file = st.file_uploader(
-    "Upload a Dental X-ray",
-    type=["png", "jpg", "jpeg"],   # Streamlit enforces this at the dialog level
-    help="Accepted formats: JPG · PNG · JPEG  •  Max 200 MB",
+NOTICE = (
+    "<div class=\"disclaimer\">⚠️ This is a <strong>screening aid, not a diagnosis</strong>. "
+    "It can miss problems and it can raise false alarms. Always consult a qualified dentist, "
+    "especially if you have pain, swelling or any other concern.</div>"
 )
 
 
-# ── MAIN INFERENCE BLOCK ───────────────────────────────────────────────────────
-if uploaded_file is not None:
+# ── IMAGE HANDLING ─────────────────────────────────────────────────────────────
+def load_image(file) -> tuple[Image.Image, list[str]]:
+    """
+    Decode an upload into an 8-bit greyscale image, plus warnings for the user.
+    Raises ValueError with a readable message if the file cannot be used.
+    """
+    try:
+        img = Image.open(file)
+        img.load()  # decode now so truncated files fail here
+        img = ImageOps.exif_transpose(img)
+        warnings = []
 
-    # Second-layer format guard (in case browser bypasses the filter)
-    fname = uploaded_file.name.lower()
-    if not (fname.endswith(".png") or fname.endswith(".jpg") or fname.endswith(".jpeg")):
-        st.error("❌ Invalid format. Please upload a PNG, JPG, or JPEG file.")
-        st.stop()
+        if img.mode.startswith(("I", "F")):
+            # 16/32-bit: convert("L") would clip to white, so rescale the range.
+            arr = np.nan_to_num(np.asarray(img, dtype=np.float64))
+            lo, hi = arr.min(), arr.max()
+            arr = (arr - lo) / (hi - lo) * 255 if hi > lo else np.zeros_like(arr)
+            gray = Image.fromarray(arr.round().astype(np.uint8))
+        else:
+            if img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info:
+                img = img.convert("RGBA")
+                img = Image.alpha_composite(Image.new("RGBA", img.size, "black"), img)
+            rgb = img.convert("RGB")
+            small = np.asarray(rgb.resize((256, 256)), dtype=np.float32)
+            if np.abs(np.diff(small, axis=2)).mean() > COLOUR_LIMIT:
+                warnings.append(
+                    "This looks like a colour picture. X-rays are greyscale, so the "
+                    "result is unlikely to mean anything unless this is an OPG scan."
+                )
+            gray = rgb.convert("L")
+    except Exception as exc:
+        raise ValueError(
+            "Could not read this file as an image. It may be corrupt or not really "
+            "a PNG or JPEG."
+        ) from exc
+
+    w, h = gray.size
+    if w < MIN_WIDTH or h < MIN_HEIGHT:
+        raise ValueError(
+            f"The image is too small to screen ({w}×{h} pixels). "
+            f"It needs to be at least {MIN_WIDTH}×{MIN_HEIGHT}."
+        )
+    if w < LOW_RES_WIDTH or h < LOW_RES_HEIGHT:
+        warnings.append(f"Low resolution ({w}×{h} pixels): small problems may be missed.")
+    if not MIN_ASPECT <= w / h <= MAX_ASPECT:
+        warnings.append(
+            f"The shape of this image (width/height {w / h:.2f}) is not typical of a "
+            "panoramic (OPG) X-ray. The model was built for OPG scans only."
+        )
+    return gray, warnings
+
+
+def label_colours(findings) -> dict[str, str]:
+    labels = sorted({f.label for f in findings})
+    return {label: PALETTE[i % len(PALETTE)] for i, label in enumerate(labels)}
+
+
+def draw_findings(image: Image.Image, findings) -> Image.Image:
+    """Return an RGB copy of the scan with numbered boxes, one colour per label."""
+    out = image.convert("RGB")
+    draw = ImageDraw.Draw(out)
+    w, h = out.size
+    line = max(2, round(w / 500))
+    font = ImageFont.load_default(size=max(12, round(w / 60)))
+    colours = label_colours(findings)
+    for number, f in enumerate(findings, 1):
+        x0, y0, x1, y1 = (min(max(float(v), 0.0), 1.0) for v in f.box)
+        box = (min(x0, x1) * (w - 1), min(y0, y1) * (h - 1),
+               max(x0, x1) * (w - 1), max(y0, y1) * (h - 1))
+        draw.rectangle(box, outline=colours[f.label], width=line)
+        left, top, right, bottom = draw.textbbox((0, 0), str(number), font=font)
+        tw, th = right - left + 2 * line, bottom - top + 2 * line
+        tx = min(box[0], w - tw)
+        ty = box[1] - th if box[1] >= th else box[1]
+        draw.rectangle((tx, ty, tx + tw, ty + th), fill=colours[f.label])
+        draw.text((tx + line - left, ty + line - top), str(number), fill="black", font=font)
+    return out
+
+
+# ── HTML BLOCKS ────────────────────────────────────────────────────────────────
+# Kept free of indentation and blank lines so Markdown does not treat it as code.
+def hero_html() -> str:
+    return (
+        '<div class="hero">'
+        '<div class="hero-badge">🦷 AI-Assisted Screening</div>'
+        '<h1 class="hero-title">Deep<span>Dent</span> AI</h1>'
+        '<p class="hero-sub">Upload a panoramic (OPG) dental X-ray to screen for signs of '
+        'caries, infection, impacted, fractured or broken-down teeth.</p>'
+        '</div>'
+    )
+
+
+def stats_html(metrics: dict) -> str:
+    items = [
+        (f"{metrics['auc']:.2f}", "AUC"),
+        (f"{metrics['balanced_accuracy']:.0%}", "Balanced accuracy"),
+        (f"{metrics['sensitivity_unhealthy']:.0%}", "Problem scans caught"),
+        (f"{metrics['specificity_healthy']:.0%}", "Healthy scans passed"),
+    ]
+    cells = "".join(
+        f'<div class="stat-item"><div class="stat-number">{n}</div>'
+        f'<div class="stat-label">{label}</div></div>'
+        for n, label in items
+    )
+    return (
+        f'<div class="stat-row">{cells}</div>'
+        '<div class="stat-note">Cross-validation on the training dataset. '
+        'Accuracy on scans from other clinics or machines may be lower.</div>'
+    )
+
+
+def verdict_html(unhealthy: bool) -> str:
+    if unhealthy:
+        css, icon, title = "flagged", "🚨", "Signs of dental problems"
+        desc = ("The model found patterns it associates with caries, infection, impacted, "
+                "fractured or broken-down teeth. Please have a dentist examine you.")
+    else:
+        css, icon, title = "clear", "✅", "No problems detected"
+        desc = ("The model did not pick up signs of the problems it looks for. This does not "
+                "rule them out, and it does not check for anything else. Keep up regular "
+                "dental check-ups.")
+    return (
+        f'<div class="result-card {css}"><div class="result-icon">{icon}</div>'
+        f'<div><p class="result-title">{title}</p><p class="result-desc">{desc}</p></div></div>'
+    )
+
+
+def score_html(score: float, threshold: float, unhealthy: bool) -> str:
+    colour = "#f87171" if unhealthy else "#34d399"
+    pct = min(max(score, 0.0), 1.0) * 100
+    mark = min(max(threshold, 0.0), 1.0) * 100
+    return (
+        '<div class="score-label">Model score</div>'
+        f'<div class="score-value">{score:.2f}</div>'
+        f'<div class="score-track"><div class="score-fill" style="width:{pct:.1f}%;background:{colour}"></div>'
+        f'<div class="score-mark" style="left:{mark:.1f}%"></div></div>'
+        f'<div class="score-note">Scans scoring {threshold:.2f} or higher (white mark) are flagged. '
+        'The score runs from 0 to 1. It is not the probability that something is wrong.</div>'
+    )
+
+
+def legend_html(findings) -> str:
+    colours = label_colours(findings)
+    rows = "".join(
+        f'<li><span class="swatch" style="background:{colours[f.label]}"></span>'
+        f'<span>{number}. {html.escape(f.label)}</span>'
+        f'<span class="muted">score {f.score:.2f}</span></li>'
+        for number, f in enumerate(findings, 1)
+    )
+    return f'<ul class="legend">{rows}</ul>'
+
+
+# ── LOAD MODEL ─────────────────────────────────────────────────────────────────
+@st.cache_resource(show_spinner="Loading model…")
+def get_predictor():
+    """Load the predictor once and share it across sessions."""
+    from deepdent.predict import load_predictor
+
+    return load_predictor()
+
+
+# ── PAGE ───────────────────────────────────────────────────────────────────────
+def show_result(predictor, image: Image.Image) -> None:
+    try:
+        with st.spinner("Screening the scan…"):
+            result = predictor.predict(image)
+    except Exception as exc:
+        st.image(image, caption="Uploaded X-ray", width="stretch")
+        st.error("❌ The model could not process this image.")
+        st.exception(exc)
+        return
+
+    findings = sorted(result.findings, key=lambda f: f.score, reverse=True)
+    if findings:
+        st.image(draw_findings(image, findings), caption="Areas marked by the model", width="stretch")
+        st.markdown(legend_html(findings), unsafe_allow_html=True)
+    else:
+        st.image(image, caption="Uploaded X-ray", width="stretch")
+
+    st.markdown('<hr class="custom-divider">', unsafe_allow_html=True)
+    st.markdown(verdict_html(result.is_unhealthy), unsafe_allow_html=True)
+    st.markdown(score_html(result.prob_unhealthy, result.threshold, result.is_unhealthy),
+                unsafe_allow_html=True)
+    if result.is_unhealthy and not findings:
+        st.caption("The model flagged the scan as a whole but could not point to a specific area.")
+    elif findings and not result.is_unhealthy:
+        st.caption("The marked areas did not push the scan over the threshold, "
+                   "but show them to your dentist.")
+    st.markdown(NOTICE, unsafe_allow_html=True)
+
+
+def main() -> None:
+    st.set_page_config(page_title="DeepDent AI", page_icon="🦷", layout="centered")
+    st.markdown(CSS, unsafe_allow_html=True)
+    st.markdown(hero_html(), unsafe_allow_html=True)
 
     try:
-        image = Image.open(uploaded_file)
-    except Exception:
-        st.error("❌ Could not read the image. Please try a different file.")
+        predictor = get_predictor()
+    except FileNotFoundError as exc:
+        st.error("The trained model weights are missing, so scans cannot be screened yet. "
+                 "Train the model or copy the weight files into the project, then reload.")
+        st.caption(str(exc))
+        st.stop()
+    except Exception as exc:
+        st.error("The model could not be loaded.")
+        st.exception(exc)
         st.stop()
 
-    # Show the uploaded image
-    st.image(image, caption="Uploaded X-ray", use_container_width=True)
-    st.markdown('<hr class="custom-divider">', unsafe_allow_html=True)
+    st.markdown(stats_html(predictor.metrics) + '<hr class="custom-divider">',
+                unsafe_allow_html=True)
 
-    # Run the model
-    with st.spinner("Running inference…"):
-        processed  = preprocess_image(image)
-        prediction = model.predict(processed)      # shape: (1, 1) — sigmoid output
-        confidence = float(prediction[0][0])       # value ∈ (0, 1)
+    uploaded = st.file_uploader(
+        "Upload a panoramic (OPG) dental X-ray",
+        type=["png", "jpg", "jpeg"],
+        help="Accepted formats: JPG · PNG · JPEG",
+    )
+    if uploaded is not None:
+        try:
+            image, warnings = load_image(uploaded)
+        except ValueError as exc:
+            st.error(f"❌ {exc}")
+        else:
+            for message in warnings:
+                st.warning(message)
+            show_result(predictor, image)
 
-    # ── Interpret & display result ──────────────────────────────────────────────
-    if confidence > 0.5:
-        # Decay detected — confidence is the decay probability
-        pct = confidence * 100
-        st.markdown(f"""
-        <div class="result-card decay">
-            <div class="result-icon">🚨</div>
-            <div>
-                <p class="result-title">Potential Decay Detected</p>
-                <p class="result-desc">
-                    The model has identified patterns consistent with dental caries.
-                    A clinical examination by a qualified dentist is strongly recommended.
-                </p>
-            </div>
-        </div>
-        <div class="conf-label">AI Confidence</div>
-        <div class="conf-value">{pct:.2f}%</div>
-        """, unsafe_allow_html=True)
-        st.progress(confidence)
-        st.markdown("""
-        <div class="disclaimer">
-            ⚠️ This tool is for <strong>screening purposes only</strong>.
-            Always consult a qualified dentist for a clinical diagnosis.
-        </div>
-        """, unsafe_allow_html=True)
-
-    else:
-        # Healthy — flip confidence so it represents "healthy" certainty
-        pct = (1 - confidence) * 100
-        st.markdown(f"""
-        <div class="result-card healthy">
-            <div class="result-icon">✅</div>
-            <div>
-                <p class="result-title">No Decay Detected</p>
-                <p class="result-desc">
-                    Teeth appear structurally healthy in the uploaded X-ray.
-                    Keep up the good oral hygiene!
-                </p>
-            </div>
-        </div>
-        <div class="conf-label">AI Confidence</div>
-        <div class="conf-value">{pct:.2f}%</div>
-        """, unsafe_allow_html=True)
-        st.progress(1 - confidence)
-        st.markdown("""
-        <div class="disclaimer info">
-            ℹ️ Regular dental check-ups are still recommended even when no decay is detected.
-        </div>
-        """, unsafe_allow_html=True)
+    st.markdown(
+        '<div class="footer">DeepDent AI &nbsp;·&nbsp; Built with <span>PyTorch + Streamlit</span>'
+        ' &nbsp;·&nbsp; Screening aid, not a diagnosis</div>',
+        unsafe_allow_html=True,
+    )
 
 
-# ── FOOTER ─────────────────────────────────────────────────────────────────────
-st.markdown("""
-<div class="footer">
-    DeepDent AI &nbsp;·&nbsp; Powered by <span>MobileNetV2</span>
-    &nbsp;·&nbsp; Built with <span>TensorFlow + Streamlit</span>
-    &nbsp;·&nbsp; For screening purposes only
-</div>
-""", unsafe_allow_html=True)
+if __name__ == "__main__":
+    main()

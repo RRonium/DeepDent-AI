@@ -1,7 +1,7 @@
-tensorflow
-streamlit
-pillow
-numpy
-split-folders
-kaggle
-matplotlib
+torch>=2.6
+torchvision>=0.21
+streamlit>=1.55
+pillow>=11
+numpy>=2
+scikit-learn>=1.6
+pytest>=8
