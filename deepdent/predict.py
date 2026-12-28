@@ -69,9 +69,11 @@ class Predictor:
         self.device = device or ("mps" if torch.backends.mps.is_available()
                                  else "cuda" if torch.cuda.is_available() else "cpu")
         paths = [(DETECTOR_DIR / f"fold{k}.pt", CLASSIFIER_DIR / f"fold{k}.pt") for k in folds]
-        missing = [str(p.relative_to(ROOT)) for pair in paths for p in pair if not p.exists()]
+        missing = [str(p.relative_to(ROOT)) for pair in paths for p in pair
+                   if not p.exists() or p.stat().st_size < 1000]   # tiny file = Git LFS pointer
         if missing:
-            raise FileNotFoundError("Missing model weights: " + ", ".join(missing))
+            raise FileNotFoundError("Missing model weights: " + ", ".join(missing)
+                                    + ". Run: git lfs pull")
         config = json.loads(DEPLOY.read_text()) if DEPLOY.exists() else {}
         self.threshold = config.get("threshold", 0.5)
         self.metrics = config.get("metrics", {})

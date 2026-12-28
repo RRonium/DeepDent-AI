@@ -1,44 +1,87 @@
-# 🦷 DeepDent: Dental X-ray Screening
+# 🦷 DeepDent
 
-DeepDent looks at a panoramic dental X-ray (OPG) and says whether it shows signs of dental problems: caries, infection, impacted, fractured or broken-down teeth. It is a student/research project and a screening aid, **not a diagnosis**.
+DeepDent looks at a panoramic dental X-ray (an OPG) and tells you whether the teeth look healthy or show signs of a problem: cavities, infection, or impacted, fractured or broken-down teeth. You upload a scan in a small web app; it gives a verdict and marks the impacted and broken-down teeth it finds.
 
-## Results
+It is a student project and a screening aid, **not a medical diagnosis**.
 
-5-fold cross-validation on 232 scans (49 healthy, 183 unhealthy). Every scan is scored by a model that never saw that patient.
+![Example scan with three marked teeth](docs/example.png)
+
+*A scan scored by a model that was not trained on it.*
+
+## How well does it work?
+
+The dataset has 232 usable scans: 49 healthy and 183 unhealthy. We used 5-fold cross-validation, so every scan is scored by a model that never saw that patient.
 
 | Model | AUC (95% CI) | Unhealthy caught | Healthy cleared |
 | :--- | :--- | :--- | :--- |
+| Original MobileNetV2 | 0.31* | 0%* | 100%* |
 | Plain CNN | 0.67 (0.58-0.77) | 53% | 67% |
+| Plain CNN, lower learning rate | 0.69 (0.58-0.78) | 89% | 43% |
 | Lesion-aware CNN | 0.78 (0.70-0.86) | 67% | 73% |
-| Tooth detector | 0.84 (0.78-0.89) | 64% | 88% |
-| **Combined (used in the app)** | **0.86 (0.81-0.91)** | **69%** | **86%** |
+| Lesion-aware CNN, heatmap score only | 0.78 (0.71-0.84) | 62% | 76% |
+| Tooth crops (ResNet-18) | 0.76 (0.68-0.83) | 54% | 84% |
+| Small tooth detector (MobileNetV3) | 0.79 (0.71-0.85) | 78% | 59% |
+| Large tooth detector (ResNet-50) | 0.84 (0.78-0.89) | 64% | 88% |
+| **Final: large detector + lesion-aware CNN** | **0.86 (0.81-0.91)** | **69%** | **86%** |
 
-Plain accuracy is 72%, below the 79% you get by always answering "unhealthy", which is why AUC is the main measure.
+AUC measures how well a model separates the two groups: 0.5 is guessing, 1.0 is perfect. The final model's plain accuracy is 72%. Always answering "unhealthy" would score 79%, so accuracy says little here.
 
-**Limitations**
-- It is mostly good at impacted teeth. Of scans where caries is the only problem, it catches about 1 in 4.
-- Some duplicate scans in the dataset carry contradictory labels, and only 49 scans are healthy.
-- The combination was chosen after comparing several, so 0.86 is probably slightly optimistic. It has not been tested on scans from other clinics.
-- The app averages all five fold models; that average has no untouched scans left to be tested on.
+\* The original model called every scan healthy in the app. It was not cross-validated: it had trained on copies of many of these scans.
 
-## How it works
+What the final model catches depends on the problem:
 
-1. **Tooth detector:** Faster R-CNN (ResNet-50 FPN) finds problem teeth; the highest pathology score is its scan score.
-2. **Lesion-aware CNN:** EfficientNet-B0 scores the whole scan and is also trained to locate the annotated problems.
-3. The two scores are averaged and compared with a threshold (0.60).
+| Problem in the scan | Scans | Caught |
+| :--- | :--- | :--- |
+| Only impacted teeth | 35 | 97% |
+| Only cavities | 47 | **23%** |
+| Anything else, or a mix | 101 | 80% |
 
-## Usage
+## What we did
+
+**1. Found out why the first version failed.** It reported 99% accuracy, but:
+- Its validation set had 111 "decay" images and 1 "healthy" one, and it gave them all the same answer.
+- The "healthy" folder held 9 images of 4 patients, most with impacted teeth or other problems. They had landed there because their label files did not match after a rename.
+- The app read the model's output backwards, so it told everyone they were fine.
+
+**2. Rebuilt the labels.** The dataset marks individual teeth. A scan now counts as healthy only if every marked tooth is healthy.
+
+**3. Made the test fair.** Some patients appear more than once, so their scans always stay in the same fold. Rotated copies of scans are not used.
+
+**4. Trained and compared the models above.** Showing the CNN where the problems are raised its AUC from 0.67 to 0.78. The final model averages two scores:
+- **Tooth detector:** Faster R-CNN (ResNet-50 FPN), which finds problem teeth.
+- **Lesion-aware CNN:** EfficientNet-B0, which judges the whole scan.
+
+**5. Rebuilt the app** around the new model, with real test results and automated tests.
+
+### Known limits
+
+- It misses most scans where cavities are the only problem. A "no problems" result does not rule them out.
+- There are only 49 healthy scans, and two duplicated patients have contradictory labels.
+- We picked the final combination after comparing several, so 0.86 is probably slightly optimistic.
+- It has not been tested on scans from other clinics. The app averages all five fold models, and no unseen scans were left to test that average on.
+
+## How to run it
+
+You need Python 3 and [Git LFS](https://git-lfs.com), which downloads the model weights (about 415 MB).
 
 ```bash
+git lfs install
 git clone https://github.com/RRonium/DeepDent-AI.git
 cd DeepDent-AI
 pip install -r requirements.txt
-streamlit run app.py                       # web app
-python -m deepdent.predict scan.jpg        # command line
-python -m pytest                           # tests
+streamlit run app.py
 ```
 
-The app needs the detector weights, which are not in the repo (see below). To train everything (a few hours on an Apple M4):
+Open http://localhost:8501 and upload a panoramic X-ray (JPG or PNG). If the app says weights are missing, run `git lfs pull`.
+
+Other commands:
+
+```bash
+python -m deepdent.predict scan.jpg     # check a scan from the command line
+python -m pytest                        # run the tests
+```
+
+`DeepDent_Train.ipynb` walks through the data and results. To retrain the final model (a few hours on an Apple M4), delete the saved `fold*` files in `experiments/detector/folds/r50_448` and `experiments/classifier/lesion`, then run:
 
 ```bash
 python -m deepdent.train_detector --config r50_448 --arch r50 --trainable 2 --height 448 --width 896 --batch 2 --epochs 8 --lr 1e-4
@@ -46,15 +89,6 @@ python -m deepdent.train_classifier --config lesion
 python -m deepdent.predict --build
 ```
 
-## File structure
-
-- `app.py`: Streamlit web app.
-- `deepdent/`: data and folds, training, evaluation and prediction code.
-- `DeepDent_Train.ipynb`: walkthrough of the data, training and results.
-- `experiments/`: held-out predictions, metrics and weights for each model.
-- `tests/`: automated tests.
-- **Not in the repo:** the larger detector's weights (`experiments/detector/folds/r50_448/*.pt`, about 79 MB each) are listed in `.gitignore` because of their size; re-create them with the first training command above.
-
 ## Data
 
-[Dental OPG X-Ray Dataset](https://www.kaggle.com/datasets/arfintanim/dental-opg-xray). A scan counts as healthy only if every annotated tooth is labelled healthy. To download it again, put `KAGGLE_USERNAME` and `KAGGLE_KEY` in a `.env` file (ignored by git).
+[Dental OPG X-Ray Dataset](https://www.kaggle.com/datasets/arfintanim/dental-opg-xray) on Kaggle. It is already in `raw_data/`. To download it again, put `KAGGLE_USERNAME` and `KAGGLE_KEY` in a `.env` file, which git ignores.

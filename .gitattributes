@@ -1,0 +1,1 @@
+experiments/detector/folds/r50_448/*.pt filter=lfs diff=lfs merge=lfs -text
